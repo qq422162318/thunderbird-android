@@ -124,6 +124,7 @@ class MessageTopView(
         setShowDownloadButton(messageViewInfo)
     }
 
+    @JvmOverloads
     fun showMessage(
         account: LegacyAccount,
         messageViewInfo: MessageViewInfo,
