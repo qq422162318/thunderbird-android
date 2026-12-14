@@ -34,23 +34,31 @@ object TranslationSettingsDialog {
             },
         )
 
+        // If the saved engine cannot run (for example Microsoft was picked but no key was ever
+        // entered), preselect the key-free engine instead of leaving the dialog on a dead option.
+        val initialProvider = if (settings.isConfigured) {
+            settings.provider
+        } else {
+            TranslationProviderType.GOOGLE
+        }
+
         val providerGroup = RadioGroup(context).apply {
             orientation = RadioGroup.VERTICAL
         }
         val googleRadio = RadioButton(context).apply {
             id = 1
             text = "Google（免密钥，推荐）"
-            isChecked = settings.provider == TranslationProviderType.GOOGLE
+            isChecked = initialProvider == TranslationProviderType.GOOGLE
         }
         val microsoftRadio = RadioButton(context).apply {
             id = 2
             text = "Microsoft"
-            isChecked = settings.provider == TranslationProviderType.MICROSOFT
+            isChecked = initialProvider == TranslationProviderType.MICROSOFT
         }
         val tencentRadio = RadioButton(context).apply {
             id = 3
             text = "Tencent"
-            isChecked = settings.provider == TranslationProviderType.TENCENT
+            isChecked = initialProvider == TranslationProviderType.TENCENT
         }
         providerGroup.addView(googleRadio)
         providerGroup.addView(microsoftRadio)
