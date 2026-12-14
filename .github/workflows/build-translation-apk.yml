@@ -1,0 +1,52 @@
+---
+name: Build - Translation APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI_CHECK_RELEASE_BUILDS: 'false'
+
+concurrency:
+  group: translation-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-translation-apk:
+    name: Build Thunderbird APK (translation patch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Show disk usage
+        uses: ./.github/actions/disk-usage
+
+      - name: Cleanup disk
+        uses: ./.github/actions/disk-cleanup
+
+      - name: Setup Gradle environment
+        uses: ./.github/actions/setup-gradle
+
+      - name: Assemble Thunderbird FOSS debug APK
+        run: ./gradlew :app-thunderbird:assembleFossDebug -Pminify=false --stacktrace
+
+      - name: Show disk usage
+        uses: ./.github/actions/disk-usage
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thunderbird-translation-debug-apk
+          path: app-thunderbird/build/outputs/apk/foss/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30

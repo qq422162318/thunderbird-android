@@ -57,6 +57,9 @@ import com.fsck.k9.mailstore.AttachmentViewInfo
 import com.fsck.k9.mailstore.LocalMessage
 import com.fsck.k9.mailstore.MessageViewInfo
 import com.fsck.k9.provider.RawMessageProvider
+import com.fsck.k9.translate.TranslationService
+import com.fsck.k9.translate.TranslationSettingsDialog
+import com.fsck.k9.translate.TranslationSettingsStore
 import com.fsck.k9.ui.R
 import com.fsck.k9.ui.base.extensions.withArguments
 import com.fsck.k9.ui.choosefolder.ChooseFolderActivity
@@ -72,9 +75,11 @@ import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import net.thunderbird.components.core.logging.Logger
@@ -149,6 +154,7 @@ class MessageViewFragment :
         }
 
     private lateinit var messageTopView: MessageTopView
+    private var translatedPlainText: String? = null
 
     private var message: LocalMessage? = null
     private lateinit var messageLoaderHelper: MessageLoaderHelper
@@ -459,6 +465,18 @@ class MessageViewFragment :
         menu.findItem(R.id.export_eml).isVisible =
             featureFlagProvider.provide(GeneratedFeatureFlagKey.MESSAGE_VIEW_ACTION_EXPORT_EML).isEnabled()
         menu.findItem(R.id.print)?.isVisible = true
+
+        menu.findItem(R.id.translate_message)?.apply {
+            isVisible = true
+            setTitle(
+                if (translatedPlainText != null) {
+                    R.string.translate_message_show_original_action
+                } else {
+                    R.string.translate_message_action
+                },
+            )
+        }
+        menu.findItem(R.id.translation_settings)?.isVisible = true
         menu.findItem(R.id.view_compose).isVisible = true
 
         val toggleTheme = menu.findItem(R.id.toggle_message_view_theme)
@@ -511,11 +529,67 @@ class MessageViewFragment :
 
             R.id.set_format_plain -> onDisplayPlainText()
             R.id.set_format_html -> onDisplayHTML()
+            R.id.translate_message -> onTranslateMessage()
+            R.id.translation_settings -> onTranslationSettings()
             R.id.view_compose -> MessageActions.actionCompose(requireActivity(), account.id)
             else -> return false
         }
 
         return true
+    }
+
+    private fun onTranslateMessage() {
+        val messageViewInfo = mMessageViewInfo ?: return
+
+        if (translatedPlainText != null) {
+            translatedPlainText = null
+            messageTopView.showMessage(account, messageViewInfo)
+            requireActivity().invalidateOptionsMenu()
+            return
+        }
+
+        val sourceText = messageViewInfo.textPlainFormatted
+        if (sourceText.isNullOrBlank()) {
+            Toast.makeText(requireContext(), R.string.translate_message_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val settings = TranslationSettingsStore(requireContext()).load()
+        if (!settings.isConfigured) {
+            TranslationSettingsDialog.show(requireContext()) { onTranslateMessage() }
+            return
+        }
+
+        messageTopView.setToLoadingState()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { TranslationService(settings).translate(sourceText) }
+            }
+
+            result.onSuccess { translation ->
+                translatedPlainText = translation.text
+                messageTopView.showMessage(account, messageViewInfo, translation.text)
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.translate_message_done, translation.providerName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                messageTopView.showMessage(account, messageViewInfo)
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.translate_message_failed, error.message ?: ""),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+
+            requireActivity().invalidateOptionsMenu()
+        }
+    }
+
+    private fun onTranslationSettings() {
+        TranslationSettingsDialog.show(requireContext()) { onTranslateMessage() }
     }
 
     private fun printMessage() {
@@ -540,6 +614,8 @@ class MessageViewFragment :
     private fun showMessage(messageViewInfo: MessageViewInfo) {
         hideKeyboard()
 
+        translatedPlainText = null
+
         val handledByCryptoPresenter = messageCryptoPresenter.maybeHandleShowMessage(
             messageTopView,
             account,
@@ -547,7 +623,7 @@ class MessageViewFragment :
         )
 
         if (!handledByCryptoPresenter) {
-            messageTopView.showMessage(account, messageViewInfo)
+            messageTopView.showMessage(account, messageViewInfo, translatedPlainText)
 
             if (account.isOpenPgpProviderConfigured()) {
                 messageTopView.messageHeaderView.setCryptoStatusDisabled()

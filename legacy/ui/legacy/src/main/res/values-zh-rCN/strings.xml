@@ -959,4 +959,13 @@
     <string name="account_settings_folder_sync_and_push">文件同步和推送</string>
     <string name="account_settings_fetching_and_data_limits">获取和数据限制</string>
     <string name="account_settings_folder_visibility">文件可见性</string>
+    <string name="translate_message_action">翻译邮件</string>
+    <string name="translate_message_show_original_action">显示原文</string>
+    <string name="translate_message_done">已翻译（%1$s）</string>
+    <string name="translate_message_failed">翻译失败：%1$s</string>
+    <string name="translate_message_empty">这封邮件没有可翻译的正文</string>
+    <string name="translation_settings_title">翻译服务</string>
+    <string name="translation_settings_provider_label">翻译引擎</string>
+    <string name="translation_settings_save">保存</string>
+    <string name="translation_settings_cancel">取消</string>
 </resources>

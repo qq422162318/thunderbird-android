@@ -1181,4 +1181,13 @@ You can keep this message and use it as a backup for your secret key. If you wan
     <string name="debug_invalidate_access_token_already_modified">Stored access token already modified.</string>
     <string name="debug_feature_flags">DEBUG: Feature Flags</string>
     <string name="no_network_message_will_be_sent_later_toast">Offline. Message will be sent once connection is available</string>
+    <string name="translate_message_action">Translate message</string>
+    <string name="translate_message_show_original_action">Show original</string>
+    <string name="translate_message_done">Translated with %1$s</string>
+    <string name="translate_message_failed">Translation failed: %1$s</string>
+    <string name="translate_message_empty">This message has no text to translate</string>
+    <string name="translation_settings_title">Translation service</string>
+    <string name="translation_settings_provider_label">Translation engine</string>
+    <string name="translation_settings_save">Save</string>
+    <string name="translation_settings_cancel">Cancel</string>
 </resources>

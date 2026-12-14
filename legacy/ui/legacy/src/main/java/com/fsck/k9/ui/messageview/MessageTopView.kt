@@ -124,7 +124,11 @@ class MessageTopView(
         setShowDownloadButton(messageViewInfo)
     }
 
-    fun showMessage(account: LegacyAccount, messageViewInfo: MessageViewInfo) {
+    fun showMessage(
+        account: LegacyAccount,
+        messageViewInfo: MessageViewInfo,
+        translatedPlainText: String? = null,
+    ) {
         resetAndPrepareMessageView(messageViewInfo)
 
         val showPicturesSetting = account.showPictures
@@ -151,6 +155,7 @@ class MessageTopView(
             hideUnsignedTextDivider,
             attachmentCallback,
             messageReaderViewModel,
+            translatedPlainText,
         )
 
         if (view.hasHiddenExternalImages && !showPicturesButtonClicked) {

@@ -440,15 +440,16 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
         hideUnsignedTextDivider: Boolean,
         attachmentCallback: AttachmentViewCallback?,
         messageReaderViewModel: MessageReaderViewContract.ViewModel<Part>,
+        translatedPlainText: String? = null,
     ) {
         this.attachmentCallback = attachmentCallback
 
         resetView()
 
-        val messageText = if (!renderPlainFormat) {
-            messageViewInfo.text
-        } else {
-            displayHtml.wrapMessageContent(messageViewInfo.textPlainFormatted)
+        val messageText = when {
+            translatedPlainText != null -> displayHtml.wrapMessageContent(translatedPlainText)
+            !renderPlainFormat -> messageViewInfo.text
+            else -> displayHtml.wrapMessageContent(messageViewInfo.textPlainFormatted)
         }
 
         // Register attachments so inline images (CIDs) can be resolved
