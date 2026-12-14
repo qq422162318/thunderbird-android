@@ -37,6 +37,18 @@ jobs:
       - name: Setup Gradle environment
         uses: ./.github/actions/setup-gradle
 
+      - name: Install fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "installed fixed debug keystore"
+          else
+            echo "::warning::DEBUG_KEYSTORE_B64 is not set; the build will use a throwaway key and the APK will not install over an existing copy"
+          fi
+
       - name: Assemble Thunderbird FOSS debug APK
         run: ./gradlew :app-thunderbird:assembleFossDebug -Pminify=false --stacktrace
 
@@ -69,7 +81,8 @@ jobs:
 
           - 触发提交：\`$GITHUB_SHA\`
           - 应用包名：\`net.thunderbird.android.debug\`
-          - 构建类型：FOSS debug（调试签名）
+          - 构建类型：FOSS debug（固定调试签名，可直接覆盖安装升级）
 
-          安装后在邮件详情页右上角菜单里选「翻译邮件」，首次使用会弹出设置框填写微软
-          Azure Translator 或腾讯云 TMT 的密钥。"
+          安装后在邮件详情页右上角菜单里选「翻译邮件」即可。默认使用 Google 引擎，
+          **不需要注册、不需要填任何密钥**。也可以在设置里改用微软 Azure Translator
+          或腾讯云 TMT（这两个需要自己的账号额度）。"
