@@ -6,6 +6,7 @@ import java.io.BufferedReader
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,8 +23,12 @@ data class TranslationResult(
 class TranslationException(message: String) : Exception(message)
 
 /**
- * Translates plain text mail bodies using either the Microsoft Translator v3 REST API (free F0 tier)
- * or the Tencent Cloud machine translation API (TextTranslate, TC3 signed).
+ * Translates plain text mail bodies.
+ *
+ * Three engines are supported:
+ *  - GOOGLE: the endpoint behind Google's web translator. No account, no key, works out of the box.
+ *  - MICROSOFT: the Microsoft Translator v3 REST API (free F0 tier, requires a subscription key).
+ *  - TENCENT: the Tencent Cloud machine translation API (TextTranslate, TC3 signed).
  */
 class TranslationService(private val settings: TranslationSettings) {
 
@@ -33,6 +38,7 @@ class TranslationService(private val settings: TranslationSettings) {
 
         val target = normalizeTarget(targetLanguage)
         val translated = when (settings.provider) {
+            TranslationProviderType.GOOGLE -> translateWithGoogle(text, target)
             TranslationProviderType.MICROSOFT -> translateWithMicrosoft(text, target)
             TranslationProviderType.TENCENT -> translateWithTencent(text, target)
         }
@@ -48,6 +54,47 @@ class TranslationService(private val settings: TranslationSettings) {
         val trimmed = language.trim().ifEmpty { "zh-Hans" }
         return if (trimmed.startsWith("zh", ignoreCase = true)) "zh-Hans" else trimmed
     }
+
+    // region Google (no key required)
+
+    private fun translateWithGoogle(text: String, target: String): String {
+        val googleTarget = when {
+            target.equals("zh-Hans", ignoreCase = true) -> "zh-CN"
+            target.equals("zh-Hant", ignoreCase = true) -> "zh-TW"
+            else -> target
+        }
+
+        return chunk(text, GOOGLE_CHUNK_SIZE).joinToString("\n\n") { chunk ->
+            translateGoogleChunk(chunk, googleTarget)
+        }
+    }
+
+    private fun translateGoogleChunk(chunk: String, target: String): String {
+        val url = URL("$GOOGLE_ENDPOINT?client=gtx&sl=auto&tl=$target&dt=t")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+
+        val body = "q=" + URLEncoder.encode(chunk, "UTF-8")
+        val response = execute(connection, body)
+
+        return runCatching {
+            val segments = JSONArray(response).getJSONArray(0)
+            val builder = StringBuilder()
+            for (index in 0 until segments.length()) {
+                val segment = segments.optJSONArray(index) ?: continue
+                builder.append(segment.optString(0, ""))
+            }
+            builder.toString()
+        }.getOrElse { throw TranslationException("Google 翻译返回内容无法解析") }
+    }
+
+    // endregion
 
     // region Microsoft Translator
 
@@ -121,6 +168,7 @@ class TranslationService(private val settings: TranslationSettings) {
             setRequestProperty("X-TC-Action", TENCENT_ACTION)
             setRequestProperty("X-TC-Version", TENCENT_VERSION)
             setRequestProperty("X-TC-Timestamp", timestamp.toString())
+            setRequestProperty("X-TC-Region", settings.tencentRegion.ifBlank { "ap-guangzhou" })
             setRequestProperty("User-Agent", USER_AGENT)
         }
 
@@ -234,6 +282,8 @@ class TranslationService(private val settings: TranslationSettings) {
     }
 
     companion object {
+        private const val GOOGLE_ENDPOINT = "https://translate.googleapis.com/translate_a/single"
+        private const val GOOGLE_CHUNK_SIZE = 4_000
         private const val MICROSOFT_ENDPOINT = "https://api.cognitive.microsofttranslator.com/translate"
         private const val MICROSOFT_CHUNK_SIZE = 45_000
         private const val TENCENT_ENDPOINT = "https://tmt.tencentcloudapi.com"
