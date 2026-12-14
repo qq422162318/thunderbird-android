@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CI_CHECK_RELEASE_BUILDS: 'false'
@@ -40,13 +40,36 @@ jobs:
       - name: Assemble Thunderbird FOSS debug APK
         run: ./gradlew :app-thunderbird:assembleFossDebug -Pminify=false --stacktrace
 
-      - name: Show disk usage
-        uses: ./.github/actions/disk-usage
+      - name: Collect APK
+        id: apk
+        run: |
+          mkdir -p dist
+          apk=$(ls app-thunderbird/build/outputs/apk/foss/debug/*.apk | head -1)
+          cp "$apk" "dist/$(basename "$apk")"
+          ls -l dist
+          echo "name=$(basename "$apk")" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thunderbird-translation-debug-apk
-          path: app-thunderbird/build/outputs/apk/foss/debug/*.apk
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete translation-apk --yes --cleanup-tag || true
+          gh release create translation-apk dist/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "Thunderbird for Android (翻译补丁版)" \
+            --notes "Thunderbird for Android 加上「翻译邮件」功能的调试版 APK。
+
+          - 触发提交：\`$GITHUB_SHA\`
+          - 应用包名：\`net.thunderbird.android.debug\`
+          - 构建类型：FOSS debug（调试签名）
+
+          安装后在邮件详情页右上角菜单里选「翻译邮件」，首次使用会弹出设置框填写微软
+          Azure Translator 或腾讯云 TMT 的密钥。"
