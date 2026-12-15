@@ -50,6 +50,38 @@ class TranslationService(private val settings: TranslationSettings) {
         )
     }
 
+    /**
+     * Translates an HTML message body without touching its markup.
+     *
+     * Only text nodes are sent to the engine; tags, attributes, CSS and inline images are
+     * copied through unchanged, so the translated message keeps the original layout.
+     */
+    fun translateHtml(sourceHtml: String, targetLanguage: String = settings.targetLanguage): TranslationResult {
+        val html = sourceHtml.trim()
+        if (html.isEmpty()) throw TranslationException("邮件正文为空，无法翻译")
+
+        val target = normalizeTarget(targetLanguage)
+        val translated = HtmlTextTranslator.translateHtml(html) { chunk -> translateChunk(chunk, target) }
+
+        return TranslationResult(
+            text = translated,
+            providerName = settings.providerDisplayName(),
+            targetLanguage = target,
+        )
+    }
+
+    private fun translateChunk(text: String, target: String): String = when (settings.provider) {
+        TranslationProviderType.GOOGLE -> translateGoogleChunk(text, googleTarget(target))
+        TranslationProviderType.MICROSOFT -> translateMicrosoftChunk(text, target)
+        TranslationProviderType.TENCENT -> translateTencentChunk(text, target)
+    }
+
+    private fun googleTarget(target: String): String = when {
+        target.equals("zh-Hans", ignoreCase = true) -> "zh-CN"
+        target.equals("zh-Hant", ignoreCase = true) -> "zh-TW"
+        else -> target
+    }
+
     private fun normalizeTarget(language: String): String {
         val trimmed = language.trim().ifEmpty { "zh-Hans" }
         return if (trimmed.startsWith("zh", ignoreCase = true)) "zh-Hans" else trimmed
@@ -58,11 +90,7 @@ class TranslationService(private val settings: TranslationSettings) {
     // region Google (no key required)
 
     private fun translateWithGoogle(text: String, target: String): String {
-        val googleTarget = when {
-            target.equals("zh-Hans", ignoreCase = true) -> "zh-CN"
-            target.equals("zh-Hant", ignoreCase = true) -> "zh-TW"
-            else -> target
-        }
+        val googleTarget = googleTarget(target)
 
         return chunk(text, GOOGLE_CHUNK_SIZE).joinToString("\n\n") { chunk ->
             translateGoogleChunk(chunk, googleTarget)

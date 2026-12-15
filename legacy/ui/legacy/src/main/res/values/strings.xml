@@ -1184,6 +1184,7 @@ You can keep this message and use it as a backup for your secret key. If you wan
     <string name="translate_message_action">Translate message</string>
     <string name="translate_message_show_original_action">Show original</string>
     <string name="translate_message_done">Translated with %1$s</string>
+    <string name="translate_message_in_progress">Translating…</string>
     <string name="translate_message_failed">Translation failed: %1$s</string>
     <string name="translate_message_empty">This message has no text to translate</string>
     <string name="translation_settings_title">Translation service</string>

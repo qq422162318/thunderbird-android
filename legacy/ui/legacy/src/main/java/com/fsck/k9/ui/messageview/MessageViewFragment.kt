@@ -154,7 +154,8 @@ class MessageViewFragment :
         }
 
     private lateinit var messageTopView: MessageTopView
-    private var translatedPlainText: String? = null
+    private var translatedHtml: String? = null
+    private var isTranslating = false
 
     private var message: LocalMessage? = null
     private lateinit var messageLoaderHelper: MessageLoaderHelper
@@ -469,7 +470,7 @@ class MessageViewFragment :
         menu.findItem(R.id.translate_message)?.apply {
             isVisible = true
             setTitle(
-                if (translatedPlainText != null) {
+                if (translatedHtml != null) {
                     R.string.translate_message_show_original_action
                 } else {
                     R.string.translate_message_action
@@ -541,15 +542,23 @@ class MessageViewFragment :
     private fun onTranslateMessage() {
         val messageViewInfo = mMessageViewInfo ?: return
 
-        if (translatedPlainText != null) {
-            translatedPlainText = null
+        if (translatedHtml != null) {
+            translatedHtml = null
             messageTopView.showMessage(account, messageViewInfo)
             requireActivity().invalidateOptionsMenu()
             return
         }
 
-        val sourceText = messageViewInfo.textPlainFormatted
-        if (sourceText.isNullOrBlank()) {
+        if (isTranslating) return
+
+        // In plain-text mode the body is a converted text/plain part, so translate that one to
+        // keep what the reader sees. Otherwise the original HTML is translated node by node.
+        val sourceHtml = if (messageTopView.renderPlainFormat) {
+            messageViewInfo.textPlainFormatted
+        } else {
+            messageViewInfo.text ?: messageViewInfo.textPlainFormatted
+        }
+        if (sourceHtml.isNullOrBlank()) {
             Toast.makeText(requireContext(), R.string.translate_message_empty, Toast.LENGTH_SHORT).show()
             return
         }
@@ -560,15 +569,20 @@ class MessageViewFragment :
             return
         }
 
-        messageTopView.setToLoadingState()
+        // Do not switch to the loading view here: it replaces the message body with a blank
+        // page, so a failed translation leaves the reader staring at nothing.
+        isTranslating = true
+        Toast.makeText(requireContext(), R.string.translate_message_in_progress, Toast.LENGTH_SHORT).show()
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { TranslationService(settings).translate(sourceText) }
+                runCatching { TranslationService(settings).translateHtml(sourceHtml) }
             }
 
+            isTranslating = false
+
             result.onSuccess { translation ->
-                translatedPlainText = translation.text
+                translatedHtml = translation.text
                 messageTopView.showMessage(account, messageViewInfo, translation.text)
                 Toast.makeText(
                     requireContext(),
@@ -576,6 +590,7 @@ class MessageViewFragment :
                     Toast.LENGTH_SHORT,
                 ).show()
             }.onFailure { error ->
+                translatedHtml = null
                 messageTopView.showMessage(account, messageViewInfo)
                 Toast.makeText(
                     requireContext(),
@@ -614,7 +629,7 @@ class MessageViewFragment :
     private fun showMessage(messageViewInfo: MessageViewInfo) {
         hideKeyboard()
 
-        translatedPlainText = null
+        translatedHtml = null
 
         val handledByCryptoPresenter = messageCryptoPresenter.maybeHandleShowMessage(
             messageTopView,
@@ -623,7 +638,7 @@ class MessageViewFragment :
         )
 
         if (!handledByCryptoPresenter) {
-            messageTopView.showMessage(account, messageViewInfo, translatedPlainText)
+            messageTopView.showMessage(account, messageViewInfo, translatedHtml)
 
             if (account.isOpenPgpProviderConfigured()) {
                 messageTopView.messageHeaderView.setCryptoStatusDisabled()

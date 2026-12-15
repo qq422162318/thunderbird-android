@@ -440,14 +440,17 @@ class MessageContainerView(context: Context, attrs: AttributeSet?) :
         hideUnsignedTextDivider: Boolean,
         attachmentCallback: AttachmentViewCallback?,
         messageReaderViewModel: MessageReaderViewContract.ViewModel<Part>,
-        translatedPlainText: String? = null,
+        translatedHtml: String? = null,
     ) {
         this.attachmentCallback = attachmentCallback
 
         resetView()
 
+        // The translated body keeps the original markup, so it is rendered as-is instead of
+        // being wrapped again.
         val messageText = when {
-            translatedPlainText != null -> displayHtml.wrapMessageContent(translatedPlainText)
+            translatedHtml != null && renderPlainFormat -> displayHtml.wrapMessageContent(translatedHtml)
+            translatedHtml != null -> translatedHtml
             !renderPlainFormat -> messageViewInfo.text
             else -> displayHtml.wrapMessageContent(messageViewInfo.textPlainFormatted)
         }

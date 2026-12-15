@@ -128,7 +128,7 @@ class MessageTopView(
     fun showMessage(
         account: LegacyAccount,
         messageViewInfo: MessageViewInfo,
-        translatedPlainText: String? = null,
+        translatedHtml: String? = null,
     ) {
         resetAndPrepareMessageView(messageViewInfo)
 
@@ -156,7 +156,7 @@ class MessageTopView(
             hideUnsignedTextDivider,
             attachmentCallback,
             messageReaderViewModel,
-            translatedPlainText,
+            translatedHtml,
         )
 
         if (view.hasHiddenExternalImages && !showPicturesButtonClicked) {
