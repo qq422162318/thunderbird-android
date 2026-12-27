@@ -29,7 +29,11 @@ abstract class FeatureFlagApplication : BaseApplication() {
     private val targetingKeyStore: FeatureFlagConfigStore by inject()
 
     private val featureFlagScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Main +
+        // initializeFeatureFlags() reads from the config store (disk I/O). Running it on the
+        // main thread slows down every cold start — including process restarts triggered in
+        // the background by PushService — and risks ANRs. Feature flags are not needed
+        // synchronously during onCreate, so initialize them off the main thread.
+        SupervisorJob() + Dispatchers.IO +
             CoroutineExceptionHandler { _, throwable ->
                 logger.error(tag = TAG, throwable = throwable) { "[feature-flag] Failed to initialize Feature flags" }
             },
