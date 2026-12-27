@@ -574,12 +574,18 @@ class MessageViewFragment :
         isTranslating = true
         Toast.makeText(requireContext(), R.string.translate_message_in_progress, Toast.LENGTH_SHORT).show()
 
-        lifecycleScope.launch {
+        // Tie the coroutine to the view's lifecycle: if the reader leaves this screen (or the
+        // app is backgrounded and the view gets destroyed) while translating, the job is
+        // cancelled instead of re-rendering into a detached view on the main thread.
+        viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { TranslationService(settings).translateHtml(sourceHtml) }
             }
 
             isTranslating = false
+
+            // Defensive: the Fragment may have been detached while the IO call was running.
+            if (!isAdded) return@launch
 
             result.onSuccess { translation ->
                 translatedHtml = translation.text
